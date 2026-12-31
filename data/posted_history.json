@@ -1,12 +1,15 @@
 {
   "used_video_ids": [
     "NXrfWL6joj0",
-    "FpHY96b1ny0"
+    "FpHY96b1ny0",
+    "BlfeDPMLQ8I"
   ],
   "used_topic_slugs": [
     "lefty-dipper-s-guide-to-the-unexplained-gravity-falls-disney-channel-o",
-    "eugene-podkletnov-2020-experiments"
+    "eugene-podkletnov-2020-experiments",
+    "former-nasa-scientist-publishes-plan-to-engineer-warp-drive"
   ],
+  "used_long_slugs": [],
   "posts": [
     {
       "timestamp": "2026-12-31T18:02:29.624991+00:00",
@@ -25,6 +28,25 @@
       "source_url": "https://www.youtube.com/watch?v=FpHY96b1ny0",
       "youtube_id": "pdYaSAveYAU",
       "instagram_id": ""
+    },
+    {
+      "timestamp": "2026-12-31T18:57:56.796177+00:00",
+      "posted_at_ist": "2027-01-01 12:27 AM IST",
+      "format": "short",
+      "topic_slug": "former-nasa-scientist-publishes-plan-to-engineer-warp-drive",
+      "title": "NASA Scientist’s Warp Drive Plan EXPOSED! #shorts",
+      "source_title": "Former NASA Scientist Publishes Plan to Engineer Warp Drive",
+      "source_video_id": "BlfeDPMLQ8I",
+      "source_url": "https://www.youtube.com/watch?v=BlfeDPMLQ8I",
+      "source_views": 434056,
+      "youtube_id": "88nJuxL5i5Y",
+      "youtube_url": "https://youtube.com/shorts/88nJuxL5i5Y",
+      "instagram_id": "",
+      "hook_style": "myth-vs-fact",
+      "visual_theme": "cyan",
+      "novelty_note": "Ye video Podkletnov ya Left-Facing mystery se bilkul alag, ek real NASA scientist ke published warp drive blueprint aur uske mathematical flaws par focus karti hai.",
+      "duration_sec": 37.5,
+      "size_mb": 8.47
     }
   ]
 }
