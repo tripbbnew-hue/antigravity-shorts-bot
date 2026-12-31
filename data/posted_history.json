@@ -1,9 +1,11 @@
 {
   "used_video_ids": [
-    "NXrfWL6joj0"
+    "NXrfWL6joj0",
+    "FpHY96b1ny0"
   ],
   "used_topic_slugs": [
-    "lefty-dipper-s-guide-to-the-unexplained-gravity-falls-disney-channel-o"
+    "lefty-dipper-s-guide-to-the-unexplained-gravity-falls-disney-channel-o",
+    "eugene-podkletnov-2020-experiments"
   ],
   "posts": [
     {
@@ -13,6 +15,15 @@
       "source_video_id": "NXrfWL6joj0",
       "source_url": "https://www.youtube.com/watch?v=NXrfWL6joj0",
       "youtube_id": "FEL0dIPQn4E",
+      "instagram_id": ""
+    },
+    {
+      "timestamp": "2026-12-31T18:20:25.780688+00:00",
+      "topic_slug": "eugene-podkletnov-2020-experiments",
+      "title": "Podkletnov 2020 Gravity Shield",
+      "source_video_id": "FpHY96b1ny0",
+      "source_url": "https://www.youtube.com/watch?v=FpHY96b1ny0",
+      "youtube_id": "pdYaSAveYAU",
       "instagram_id": ""
     }
   ]
