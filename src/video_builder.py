@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from .character_animator import render_character_video_overlay
 from .config import Settings
 from .tts import SceneAudio
 from .visuals import SceneVisual
@@ -40,6 +41,16 @@ def _chunk_words(text: str, words_per_chunk: int = 4) -> list[str]:
     return chunks
 
 
+def _pick_scene_mood(scene_index: int, total_scenes: int) -> str:
+    if scene_index == 0:
+        return "hook"
+    if scene_index == total_scenes - 1:
+        return "cta"
+    if scene_index == max(1, total_scenes - 2):
+        return "skeptic"
+    return "explain"
+
+
 def write_ass_subtitles(
     scene_audios: list[SceneAudio],
     badge_text: str,
@@ -49,6 +60,7 @@ def write_ass_subtitles(
 ) -> Path:
     font_name = _pick_subtitle_font(settings)
     total_dur = sum(a.duration_sec for a in scene_audios)
+    caption_margin_v = 290 if settings.enable_2d_character else 410
 
     header = f"""[Script Info]
 Title: {title_text}
@@ -60,10 +72,10 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Caption,{font_name},54,&H00FFFFFF,&H0000FFFF,&H00000000,&H99000000,-1,0,0,0,100,100,1,0,1,6,2,2,90,90,410,1
-Style: CaptionAccent,{font_name},56,&H0000E5FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,102,102,1,0,1,6,2,2,90,90,410,1
-Style: Badge,{font_name},34,&H0000E5FF,&H0000E5FF,&H00121824,&HCC121824,-1,0,0,0,100,100,3,0,3,14,0,8,60,60,150,1
-Style: Watermark,{font_name},26,&H99FFFFFF,&H99FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,2,0,1,2,0,8,40,40,225,1
+Style: Caption,{font_name},54,&H00FFFFFF,&H0000FFFF,&H00000000,&H99000000,-1,0,0,0,100,100,1,0,1,6,2,2,90,90,{caption_margin_v},1
+Style: CaptionAccent,{font_name},56,&H0000E5FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,102,102,1,0,1,6,2,2,90,90,{caption_margin_v},1
+Style: Badge,{font_name},34,&H0000E5FF,&H0000E5FF,&H00121824,&HCC121824,-1,0,0,0,100,100,3,0,3,14,0,8,60,60,135,1
+Style: Watermark,{font_name},25,&HAAFFFFFF,&HAAFFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,2,0,1,2,0,8,40,40,210,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -85,7 +97,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if not chunks:
             cursor += sa.duration_sec
             continue
-        # Distribute chunk durations proportionally by character count
         weights = [max(len(c), 4) for c in chunks]
         total_w = sum(weights)
         chunk_start = cursor
@@ -109,31 +120,70 @@ def _render_scene_clip(
     audio: SceneAudio,
     settings: Settings,
     out_clip: Path,
+    total_scenes: int,
+    work_dir: Path,
 ) -> Path:
     w, h, fps = settings.width, settings.height, settings.fps
     dur = max(1.0, audio.duration_sec)
     total_frames = max(fps, int(round(dur * fps)))
 
+    char_mov: Path | None = None
+    if settings.enable_2d_character:
+        mood = _pick_scene_mood(visual.scene_index, total_scenes)
+        char_mov = work_dir / f"host_{visual.scene_index:02d}.mov"
+        print(f"[character] Animating 2D host (scene {visual.scene_index + 1}, mood={mood})...")
+        render_character_video_overlay(
+            audio_path=audio.audio_path,
+            duration_sec=dur,
+            fps=fps,
+            mood=mood,
+            scene_index=visual.scene_index,
+            out_mov=char_mov,
+        )
+
     if visual.kind == "video":
-        vf = (
+        bg_vf = (
             f"scale={w}:{h}:force_original_aspect_ratio=increase,"
             f"crop={w}:{h},setsar=1,"
-            f"eq=contrast=1.08:brightness=-0.06:saturation=1.10,"
+            f"eq=contrast=1.08:brightness=-0.08:saturation=1.10,"
             f"vignette=PI/4"
         )
+        input_args = ["-stream_loop", "-1", "-i", str(visual.path)]
+    else:
+        if visual.scene_index % 2 == 0:
+            z_expr = "min(zoom+0.0009,1.16)"
+        else:
+            z_expr = "if(eq(on,1),1.16,max(1.0,zoom-0.0009))"
+        bg_vf = (
+            f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,"
+            f"crop={w * 2}:{h * 2},"
+            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps},"
+            f"setsar=1,"
+            f"eq=contrast=1.06:brightness=-0.08:saturation=1.08,"
+            f"vignette=PI/4"
+        )
+        input_args = ["-i", str(visual.path)]
+
+    if char_mov is not None:
         cmd = [
             "ffmpeg",
             "-y",
-            "-stream_loop",
-            "-1",
+            *input_args,
             "-i",
-            str(visual.path),
+            str(char_mov),
             "-i",
             str(audio.audio_path),
             "-t",
             f"{dur:.3f}",
-            "-vf",
-            vf,
+            "-filter_complex",
+            (
+                f"[0:v]{bg_vf}[bg];"
+                f"[bg][1:v]overlay=(W-w)/2:970:format=auto[vout]"
+            ),
+            "-map",
+            "[vout]",
+            "-map",
+            "2:a",
             "-r",
             str(fps),
             "-c:v",
@@ -152,34 +202,21 @@ def _render_scene_clip(
             "2",
             "-b:a",
             "128k",
-            "-shortest",
             str(out_clip),
         ]
     else:
-        # Smooth Ken Burns zoom-in / zoom-out alternating per scene
-        if visual.scene_index % 2 == 0:
-            z_expr = "min(zoom+0.0009,1.16)"
-        else:
-            z_expr = "if(eq(on,1),1.16,max(1.0,zoom-0.0009))"
-        vf = (
-            f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,"
-            f"crop={w * 2}:{h * 2},"
-            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps},"
-            f"setsar=1,"
-            f"eq=contrast=1.06:brightness=-0.05:saturation=1.08,"
-            f"vignette=PI/4"
-        )
         cmd = [
             "ffmpeg",
             "-y",
-            "-i",
-            str(visual.path),
+            *input_args,
             "-i",
             str(audio.audio_path),
             "-t",
             f"{dur:.3f}",
             "-vf",
-            vf,
+            bg_vf,
+            "-r",
+            str(fps),
             "-c:v",
             "libx264",
             "-preset",
@@ -218,10 +255,11 @@ def build_final_video(
     final_mp4.parent.mkdir(parents=True, exist_ok=True)
 
     clip_paths: list[Path] = []
+    total_scenes = len(scene_audios)
     for sa, sv in zip(scene_audios, scene_visuals):
         clip_path = work_dir / f"clip_{sa.scene_index:02d}.mp4"
-        print(f"[video] Rendering scene {sa.scene_index + 1}/{len(scene_audios)} ({sa.duration_sec:.2f}s)...")
-        _render_scene_clip(sv, sa, settings, clip_path)
+        print(f"[video] Rendering scene {sa.scene_index + 1}/{total_scenes} ({sa.duration_sec:.2f}s)...")
+        _render_scene_clip(sv, sa, settings, clip_path, total_scenes, work_dir)
         clip_paths.append(clip_path)
 
     concat_list = work_dir / "concat.txt"
@@ -251,13 +289,12 @@ def build_final_video(
     ass_path = write_ass_subtitles(scene_audios, badge_text, title_text, settings, work_dir / "captions.ass")
     total_dur = sum(a.duration_sec for a in scene_audios)
 
-    # Escape path for ffmpeg ass filter (handles colons/spaces cleanly)
     ass_escaped = str(ass_path.resolve()).replace("\\", "/").replace(":", "\\:")
 
-    # Subtle mysterious low ambient drone mixed at low volume behind narration
+    # Gentle warm ambient mystery pad mixed very softly underneath mastered human narration
     filter_complex = (
         f"[0:v]ass='{ass_escaped}'[vout];"
-        f"[1:a]volume=0.06,afade=t=in:st=0:d=1.2,afade=t=out:st={max(0.5, total_dur - 1.5):.2f}:d=1.5[bg];"
+        f"[1:a]lowpass=f=240,volume=0.04,afade=t=in:st=0:d=1.4,afade=t=out:st={max(0.5, total_dur - 1.5):.2f}:d=1.5[bg];"
         f"[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
     )
 
@@ -271,7 +308,7 @@ def build_final_video(
         "-t",
         f"{total_dur:.2f}",
         "-i",
-        "sine=frequency=65:sample_rate=44100",
+        "aevalsrc=0.45*sin(2*PI*110*t)+0.35*sin(2*PI*164.81*t)+0.2*sin(2*PI*220*t):s=44100",
         "-filter_complex",
         filter_complex,
         "-map",

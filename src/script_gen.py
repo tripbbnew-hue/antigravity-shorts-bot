@@ -73,9 +73,10 @@ def _extract_json_block(text: str) -> dict[str, Any]:
 def _build_prompt(topic: ViralTopic, settings: Settings) -> str:
     language_guide = {
         "hinglish": (
-            "Write `narration_tts` in natural conversational Hindi using Devanagari script mixed with common English science words "
-            "(like NASA, anti-gravity, patent, lab, experiment, gravity) so Indian TTS pronounces it perfectly. "
-            "Write `subtitle_text` in crisp, viral Roman Hinglish (Latin alphabet only, e.g. '1979 mein ek basement lab mein bhari metal hawa mein udne laga!')."
+            "Write `narration_tts` in warm, expressive, HUMAN-sounding conversational Hindi using Devanagari script mixed with common English words "
+            "(like NASA, anti-gravity, patent, lab, experiment, scientist, twist). Use short punchy sentences, rhetorical pauses ('...', '—', commas, '?') "
+            "and natural Indian storyteller phrasing (like 'सोचो ज़रा...', 'पर असल ट्विस्ट तो यहाँ है!', 'सच कहूँ तो...') so the voiceover sounds like a real human creator, NOT a newsreader. "
+            "Write `subtitle_text` in crisp, viral Roman Hinglish (Latin alphabet only, e.g. 'Socho zara... 1979 mein ek basement lab mein bhari metal udne laga!')."
         ),
         "hindi": (
             "Write BOTH `narration_tts` and `subtitle_text` in crisp, natural Devanagari Hindi suitable for YouTube Shorts."

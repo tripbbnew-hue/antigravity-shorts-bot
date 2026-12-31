@@ -12,6 +12,7 @@ edge-tts>=7.0.0
 
 # Image & text rendering helpers for thumbnails/title cards/frames
 Pillow>=10.4.0
+numpy>=1.26.0
 
 # Official YouTube Data API v3 uploader
 google-api-python-client>=2.150.0

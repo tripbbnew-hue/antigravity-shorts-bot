@@ -84,7 +84,9 @@ jobs:
           VIDEO_LANGUAGE: ${{ vars.VIDEO_LANGUAGE || 'hinglish' }}
           SUBTITLE_STYLE: ${{ vars.SUBTITLE_STYLE || 'hinglish' }}
           TTS_VOICE: ${{ vars.TTS_VOICE || 'hi-IN-MadhurNeural' }}
-          TTS_RATE: ${{ vars.TTS_RATE || '+8%' }}
+          TTS_RATE: ${{ vars.TTS_RATE || '+1%' }}
+          TTS_PITCH: ${{ vars.TTS_PITCH || '-2Hz' }}
+          ENABLE_2D_CHARACTER: ${{ vars.ENABLE_2D_CHARACTER || 'true' }}
           SEARCH_QUERIES: ${{ vars.SEARCH_QUERIES }}
 
           # Free AI script keys (add at least GEMINI_API_KEY for best original scripts)

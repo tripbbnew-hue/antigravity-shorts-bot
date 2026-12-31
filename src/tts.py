@@ -36,11 +36,46 @@ def get_media_duration(path: Path) -> float:
     return float(info["format"]["duration"])
 
 
-async def _edge_tts_save(text: str, voice: str, rate: str, out_path: Path) -> None:
+async def _edge_tts_save(text: str, voice: str, rate: str, pitch: str, out_path: Path) -> None:
     import edge_tts
 
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
     await communicate.save(str(out_path))
+
+
+def _master_voiceover_human(raw_mp3: Path, out_mp3: Path) -> Path:
+    """
+    Apply warm studio podcast mastering (gentle low-end warmth, clarity presence boost,
+    soft dynamic compression, and loudness normalization) so neural TTS sounds richer & more human.
+    """
+    af = (
+        "highpass=f=85,"
+        "equalizer=f=220:t=q:w=1.1:g=2.4,"
+        "equalizer=f=3200:t=q:w=1.3:g=2.6,"
+        "acompressor=threshold=-20dB:ratio=2.8:attack=10:release=120:makeup=2,"
+        "loudnorm=I=-16:TP=-1.5:LRA=9"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(raw_mp3),
+        "-af",
+        af,
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        str(out_mp3),
+    ]
+    res = subprocess.run(cmd, capture_output=True)
+    if res.returncode == 0 and out_mp3.exists() and out_mp3.stat().st_size > 1000:
+        return out_mp3
+    return raw_mp3
 
 
 def _create_silent_fallback_audio(out_path: Path, duration_sec: float) -> None:
@@ -72,13 +107,22 @@ def synthesize_scenes(
     results: list[SceneAudio] = []
 
     for idx, scene in enumerate(scenes):
+        raw_path = work_dir / f"scene_{idx:02d}_raw.mp3"
         out_path = work_dir / f"scene_{idx:02d}.mp3"
         used_fallback = False
         last_exc: Exception | None = None
         for attempt in range(1, 4):
             try:
-                asyncio.run(_edge_tts_save(scene.narration_tts, settings.tts_voice, settings.tts_rate, out_path))
-                if not out_path.exists() or out_path.stat().st_size < 500:
+                asyncio.run(
+                    _edge_tts_save(
+                        scene.narration_tts,
+                        settings.tts_voice,
+                        settings.tts_rate,
+                        settings.tts_pitch,
+                        raw_path,
+                    )
+                )
+                if not raw_path.exists() or raw_path.stat().st_size < 500:
                     raise RuntimeError("Empty TTS output")
                 last_exc = None
                 break
@@ -94,6 +138,10 @@ def synthesize_scenes(
             print(f"[tts] Warning: edge-tts failed for scene {idx} after 3 attempts ({last_exc}); creating timed fallback audio.")
             used_fallback = True
             _create_silent_fallback_audio(out_path, max(4.5, min(11.0, scene.duration_hint_sec)))
+        else:
+            mastered = _master_voiceover_human(raw_path, out_path)
+            if mastered != out_path:
+                raw_path.replace(out_path)
 
         duration = get_media_duration(out_path)
         subtitle_txt = (

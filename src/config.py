@@ -55,7 +55,9 @@ class Settings:
     video_language: str = field(default_factory=lambda: os.getenv("VIDEO_LANGUAGE", "hinglish").strip().lower())
     subtitle_style: str = field(default_factory=lambda: os.getenv("SUBTITLE_STYLE", "hinglish").strip().lower())
     tts_voice: str = field(default_factory=lambda: os.getenv("TTS_VOICE", "hi-IN-MadhurNeural").strip())
-    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+8%").strip())
+    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+1%").strip())
+    tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "-2Hz").strip())
+    enable_2d_character: bool = field(default_factory=lambda: _env_bool("ENABLE_2D_CHARACTER", True))
     target_duration_sec: int = field(default_factory=lambda: _env_int("TARGET_DURATION_SEC", 48))
 
     search_queries: list[str] = field(

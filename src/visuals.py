@@ -192,7 +192,7 @@ def _fetch_wikimedia_image(query: str, dest: Path) -> SceneVisual | None:
             return None
         pages = list((resp.json().get("query", {}).get("pages", {}) or {}).values())
         random.shuffle(pages)
-        blocked_terms = ("drone", "logo", "icon", "flag of", "coat of arms", "stamp", "signature", "diagram", "chart", "map of", "qrcode")
+        blocked_terms = ("drone", "logo", "icon", "flag of", "coat of arms", "stamp", "signature", "diagram", "chart", "map of", "qrcode", "fig.", "fig_", "eb1911", "-ar.", "oscilloscope-", "curve")
         for page in pages:
             page_title = (page.get("title") or "").lower()
             if any(term in page_title for term in blocked_terms):
@@ -300,12 +300,12 @@ def fetch_scene_visuals(
             # 4. Pixabay vertical photo (optional free key)
             if found is None and settings.pixabay_api_key:
                 found = _fetch_pixabay_photo(scene.visual_query, settings.pixabay_api_key, work_dir / f"scene_{idx:02d}.jpg")
-            # 5. Wikimedia Commons archival photo (100% free, ZERO API key!)
-            if found is None:
-                found = _fetch_wikimedia_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
-            # 6. NASA Image Library (100% free, ZERO API key — awesome space/physics/lab photos!)
+            # 5. NASA Image Library (100% free, ZERO API key — crisp cinematic space/physics/lab photos!)
             if found is None:
                 found = _fetch_nasa_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
+            # 6. Wikimedia Commons archival photo (100% free, ZERO API key!)
+            if found is None:
+                found = _fetch_wikimedia_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
             # 7. Broad NASA gravity/space fallback so scenes rarely hit procedural backdrop
             if found is None:
                 found = _fetch_nasa_image("gravity space physics laboratory", work_dir / f"scene_{idx:02d}.jpg")
