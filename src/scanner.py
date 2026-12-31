@@ -12,24 +12,31 @@ import requests
 from .config import SEED_TOPICS_FILE, Settings
 from .history import HistoryStore, slugify
 
-ANTI_GRAVITY_KEYWORDS = (
+CORE_ANTIGRAVITY_KEYWORDS = (
     "anti gravity",
     "antigravity",
     "anti-gravity",
-    "gravity",
     "levitation",
     "hutchison",
     "townsend brown",
     "biefeld",
     "die glocke",
+    "nazi bell",
     "podkletnov",
     "superconductor",
     "otis carr",
     "emdrive",
+    "em drive",
     "searl",
     "greenglow",
     "electrogravit",
+    "zero point",
+    "warp drive",
     "propulsion",
+)
+
+ANTI_GRAVITY_KEYWORDS = CORE_ANTIGRAVITY_KEYWORDS + (
+    "gravity",
     "tesla",
     "incident",
     "theory",
@@ -37,6 +44,32 @@ ANTI_GRAVITY_KEYWORDS = (
     "mystery",
     "secret",
     "nasa",
+    "patent",
+    "physics",
+    "ufo",
+)
+
+BLOCKED_CANDIDATE_TERMS = (
+    "gravity falls",
+    "disney",
+    "cartoon",
+    "anime",
+    "minecraft",
+    "roblox",
+    "fortnite",
+    "gameplay",
+    "trailer",
+    "movie scene",
+    "official video",
+    "music video",
+    "lyrics",
+    "full podcast",
+    "3 hours",
+    "meditation",
+    "frequency 432",
+    "sleep",
+    "asmr",
+    "song",
 )
 
 
@@ -60,6 +93,10 @@ class ViralTopic:
 
 def _score_candidate(title: str, description: str, views: int, duration_sec: int) -> float:
     text = f"{title} {description}".lower()
+    if any(bad in text for bad in BLOCKED_CANDIDATE_TERMS):
+        return 0.0
+    if not any(core in text for core in CORE_ANTIGRAVITY_KEYWORDS):
+        return 0.0
     keyword_hits = sum(1 for kw in ANTI_GRAVITY_KEYWORDS if kw in text)
     if keyword_hits == 0:
         return 0.0
@@ -70,10 +107,8 @@ def _score_candidate(title: str, description: str, views: int, duration_sec: int
     # Prefer focused explainers / Shorts (30s - 10min)
     dur_bonus = 2.0 if 35 <= duration_sec <= 600 else 0.5
     history_bonus = 1.5 if any(w in text for w in ("19", "20", "incident", "theory", "history", "experiment", "patent", "secret", "mystery")) else 0.0
-    # Downrank clickbait compilations / full podcasts / music
-    penalty = 3.0 if any(w in text for w in ("full podcast", "3 hours", "music", "meditation", "frequency 432", "sleep", "asmr")) else 0.0
 
-    return view_score + keyword_hits * 1.4 + dur_bonus + history_bonus - penalty
+    return view_score + keyword_hits * 1.4 + dur_bonus + history_bonus
 
 
 def _parse_iso_duration(iso_dur: str) -> int:
