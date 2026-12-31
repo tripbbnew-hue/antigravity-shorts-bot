@@ -1,0 +1,20 @@
+# Core automation & viral video scanning
+yt-dlp>=2025.1.15
+youtube-transcript-api>=0.6.3
+requests>=2.32.3
+python-dotenv>=1.0.1
+
+# Free AI script generation (optional API key; falls back cleanly if unset)
+google-genai>=1.0.0
+
+# 100% free neural TTS (Hindi / Hinglish / English)
+edge-tts>=7.0.0
+
+# Image & text rendering helpers for thumbnails/title cards/frames
+Pillow>=10.4.0
+
+# Official YouTube Data API v3 uploader
+google-api-python-client>=2.150.0
+google-auth>=2.35.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
