@@ -126,16 +126,32 @@ Rules:
 }}"""
 
 
-def _generate_with_gemini(prompt: str, settings: Settings) -> dict[str, Any]:
+def _generate_with_gemini(prompt: str, settings: Settings) -> tuple[dict[str, Any], str]:
     from google import genai
 
     client = genai.Client(api_key=settings.gemini_api_key)
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
-    return _extract_json_block(response.text or "")
+    candidates: list[str] = []
+    for name in (settings.gemini_model, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+        if name and name not in candidates:
+            candidates.append(name)
+
+    last_exc: Exception | None = None
+    for model_name in candidates:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={"response_mime_type": "application/json"},
+            )
+            return _extract_json_block(response.text or ""), model_name
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc)
+            if "404" in msg or "NOT_FOUND" in msg or "no longer available" in msg.lower():
+                print(f"[script_gen] Gemini model '{model_name}' unavailable, trying fallback...")
+                continue
+            raise
+    raise last_exc or RuntimeError("All Gemini models failed")
 
 
 def _generate_with_groq(prompt: str, settings: Settings) -> dict[str, Any]:
@@ -317,8 +333,8 @@ def generate_script(topic: ViralTopic, settings: Settings) -> VideoScript:
 
     if settings.gemini_api_key:
         try:
-            data = _generate_with_gemini(prompt, settings)
-            script = _dict_to_script(data, f"gemini:{settings.gemini_model}")
+            data, used_model = _generate_with_gemini(prompt, settings)
+            script = _dict_to_script(data, f"gemini:{used_model}")
             print(f"[script_gen] Generated original script via {script.source_provider}.")
             return script
         except Exception as exc:

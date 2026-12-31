@@ -75,6 +75,7 @@ jobs:
 
           # Free AI script keys (add at least GEMINI_API_KEY for best original scripts)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
           # Free stock visuals keys (optional; Wikimedia Commons works without any key)
