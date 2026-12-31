@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import math
 import random
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 from PIL import Image, ImageDraw, ImageFilter
@@ -20,6 +22,73 @@ class SceneVisual:
     path: Path
     kind: str  # "video" | "image"
     credit: str = ""
+
+
+def _build_painterly_prompt(scene: Scene, *, video_format: str = "short") -> str:
+    base = (scene.image_prompt or scene.visual_query or scene.wiki_query or "mysterious anti-gravity laboratory").strip()
+    orient = "vertical portrait 9:16 composition" if video_format != "long" else "wide horizontal 16:9 cinematic composition"
+    return (
+        f"Dramatic retro painterly documentary illustration, vivid cinematic lighting with warm amber-orange hero glow "
+        f"against deep cobalt blue atmosphere, graphic novel realism, atmospheric mist and sparks, highly detailed, "
+        f"no text, no watermark, no letters, {orient}: {base}"
+    )
+
+
+def _fetch_cloudflare_ai_image(
+    prompt: str,
+    settings: Settings,
+    dest: Path,
+) -> SceneVisual | None:
+    """
+    100% free tier Cloudflare Workers AI FLUX.1-schnell — ZERO watermark, razor-sharp!
+    Activates automatically when CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are set.
+    """
+    if not settings.cloudflare_account_id or not settings.cloudflare_api_token:
+        return None
+    try:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{settings.cloudflare_account_id}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        resp = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {settings.cloudflare_api_token}", "Content-Type": "application/json"},
+            json={"prompt": prompt, "num_steps": 6},
+            timeout=45,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        import base64
+
+        b64 = (payload.get("result") or {}).get("image", "")
+        if not b64:
+            return None
+        dest.write_bytes(base64.b64decode(b64))
+        if dest.exists() and dest.stat().st_size > 10_000:
+            return SceneVisual(scene_index=-1, path=dest, kind="image", credit="Cloudflare FLUX.1-schnell")
+    except Exception:
+        return None
+    return None
+
+
+def _fetch_pollinations_ai_image(
+    prompt: str,
+    dest: Path,
+    *,
+    video_format: str = "short",
+    seed: int = 42,
+) -> SceneVisual | None:
+    """100% free, ZERO-API-key AI painterly illustration via Pollinations.ai."""
+    w, h = (1280, 720) if video_format == "long" else (720, 1280)
+    encoded = quote(prompt, safe="")
+    url = f"https://image.pollinations.ai/prompt/{encoded}?width={w}&height={h}&model=flux&nologo=true&seed={seed}"
+    for attempt in range(2):
+        try:
+            if _download_file(url, dest, timeout=40):
+                return SceneVisual(scene_index=-1, path=dest, kind="image", credit="Pollinations AI Illustration")
+        except Exception:
+            pass
+        if attempt == 0:
+            time.sleep(2)
+    return None
 
 
 def _download_file(url: str, dest: Path, timeout: int = 25) -> bool:
@@ -281,37 +350,49 @@ def fetch_scene_visuals(
     work_dir: Path,
     *,
     offline_only: bool = False,
+    video_format: str = "short",
 ) -> list[SceneVisual]:
     work_dir.mkdir(parents=True, exist_ok=True)
     visuals: list[SceneVisual] = []
+    use_ai_first = settings.visual_style in {"cinematic_ai", "ai", "illustrated"}
 
     for idx, scene in enumerate(scenes):
         found: SceneVisual | None = None
         if not offline_only:
-            # 1. Pexels stock video (optional free key)
-            if settings.pexels_api_key:
+            if use_ai_first:
+                art_prompt = _build_painterly_prompt(scene, video_format=video_format)
+                # 1. Cloudflare Workers AI FLUX.1-schnell (free tier, ZERO watermark!)
+                found = _fetch_cloudflare_ai_image(art_prompt, settings, work_dir / f"scene_{idx:02d}.jpg")
+                # 2. Pollinations.ai (100% free, ZERO API key!)
+                if found is None:
+                    found = _fetch_pollinations_ai_image(
+                        art_prompt,
+                        work_dir / f"scene_{idx:02d}.jpg",
+                        video_format=video_format,
+                        seed=random.randint(100, 99999),
+                    )
+            # 3. Optional free stock videos/photos (Pexels / Pixabay)
+            if found is None and settings.pexels_api_key:
                 found = _fetch_pexels_video(scene.visual_query, settings.pexels_api_key, work_dir / f"scene_{idx:02d}.mp4")
-            # 2. Pixabay stock video (free Pexels alternative!)
             if found is None and settings.pixabay_api_key:
                 found = _fetch_pixabay_video(scene.visual_query, settings.pixabay_api_key, work_dir / f"scene_{idx:02d}.mp4")
-            # 3. Pexels portrait photo (optional free key)
             if found is None and settings.pexels_api_key:
                 found = _fetch_pexels_photo(scene.visual_query, settings.pexels_api_key, work_dir / f"scene_{idx:02d}.jpg")
-            # 4. Pixabay vertical photo (optional free key)
             if found is None and settings.pixabay_api_key:
                 found = _fetch_pixabay_photo(scene.visual_query, settings.pixabay_api_key, work_dir / f"scene_{idx:02d}.jpg")
-            # 5. NASA Image Library (100% free, ZERO API key — crisp cinematic space/physics/lab photos!)
+            # 4. NASA Image Library (100% free, ZERO API key!)
             if found is None:
                 found = _fetch_nasa_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
-            # 6. Wikimedia Commons archival photo (100% free, ZERO API key!)
+            # 5. Wikimedia Commons archival photo (100% free, ZERO API key!)
             if found is None:
                 found = _fetch_wikimedia_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
-            # 7. Broad NASA gravity/space fallback so scenes rarely hit procedural backdrop
+            # 6. Broad NASA gravity/space fallback
             if found is None:
                 found = _fetch_nasa_image("gravity space physics laboratory", work_dir / f"scene_{idx:02d}.jpg")
 
         if found is None:
-            found = _generate_scifi_backdrop(work_dir / f"scene_{idx:02d}.jpg", idx, settings.width, settings.height)
+            w, h = (1920, 1080) if video_format == "long" else (settings.width, settings.height)
+            found = _generate_scifi_backdrop(work_dir / f"scene_{idx:02d}.jpg", idx, w, h)
         else:
             found.scene_index = idx
 

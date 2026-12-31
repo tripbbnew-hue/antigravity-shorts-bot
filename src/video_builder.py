@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .character_animator import render_character_video_overlay
 from .config import Settings
+from .sound_design import build_cinematic_soundbed
 from .tts import SceneAudio
 from .visuals import SceneVisual
 
@@ -188,22 +189,33 @@ def _render_scene_clip(
         bg_vf = (
             f"scale={w}:{h}:force_original_aspect_ratio=increase,"
             f"crop={w}:{h},setsar=1,"
-            f"eq=contrast=1.08:brightness=-0.08:saturation=1.10,"
-            f"vignette=PI/4"
+            f"eq=contrast=1.10:brightness=-0.04:saturation=1.16,"
+            f"vignette=PI/4.5,"
+            f"fade=t=in:st=0:d=0.22"
         )
         input_args = ["-stream_loop", "-1", "-i", str(visual.path)]
     else:
-        if visual.scene_index % 2 == 0:
-            z_expr = "min(zoom+0.0007,1.14)" if is_long else "min(zoom+0.0009,1.16)"
+        move = visual.scene_index % 4
+        if move == 0:
+            # Smooth push-in zoom
+            zp = f"zoompan=z='min(zoom+0.0010,1.16)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps}"
+        elif move == 1:
+            # Slow cinematic pan right
+            zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*on/{total_frames}':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps}"
+        elif move == 2:
+            # Dramatic pull-back zoom out
+            zp = f"zoompan=z='if(eq(on,1),1.16,max(1.0,zoom-0.0010))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps}"
         else:
-            z_expr = "if(eq(on,1),1.14,max(1.0,zoom-0.0007))" if is_long else "if(eq(on,1),1.16,max(1.0,zoom-0.0009))"
+            # Slow cinematic pan left
+            zp = f"zoompan=z='1.12':x='(iw-iw/zoom)*(1-on/{total_frames})':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps}"
         bg_vf = (
             f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,"
             f"crop={w * 2}:{h * 2},"
-            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={w}x{h}:fps={fps},"
+            f"{zp},"
             f"setsar=1,"
-            f"eq=contrast=1.06:brightness=-0.08:saturation=1.08,"
-            f"vignette=PI/4"
+            f"eq=contrast=1.10:brightness=-0.03:saturation=1.18,"
+            f"vignette=PI/4.5,"
+            f"fade=t=in:st=0:d=0.22"
         )
         input_args = ["-i", str(visual.path)]
 
@@ -342,13 +354,21 @@ def build_final_video(
     )
     total_dur = sum(a.duration_sec for a in scene_audios)
 
+    soundbed_wav = build_cinematic_soundbed(
+        [a.duration_sec for a in scene_audios],
+        work_dir / "sound",
+        work_dir / "soundbed.wav",
+    )
+
     ass_escaped = str(ass_path.resolve()).replace("\\", "/").replace(":", "\\:")
 
-    # Gentle warm ambient mystery pad mixed very softly underneath mastered human narration
+    # Mix crisp studio narration slightly forward over cinematic drone + wind + bass-hit scene transitions
     filter_complex = (
         f"[0:v]ass='{ass_escaped}'[vout];"
-        f"[1:a]lowpass=f=240,volume=0.04,afade=t=in:st=0:d=1.4,afade=t=out:st={max(0.5, total_dur - 1.5):.2f}:d=1.5[bg];"
-        f"[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
+        f"[1:a]volume=0.88[bg];"
+        f"[0:a]volume=1.12[vox];"
+        f"[vox][bg]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+        f"alimiter=limit=0.95[aout]"
     )
 
     cmd = [
@@ -356,12 +376,8 @@ def build_final_video(
         "-y",
         "-i",
         str(stitched),
-        "-f",
-        "lavfi",
-        "-t",
-        f"{total_dur:.2f}",
         "-i",
-        "aevalsrc=0.45*sin(2*PI*110*t)+0.35*sin(2*PI*164.81*t)+0.2*sin(2*PI*220*t):s=44100",
+        str(soundbed_wav),
         "-filter_complex",
         filter_complex,
         "-map",

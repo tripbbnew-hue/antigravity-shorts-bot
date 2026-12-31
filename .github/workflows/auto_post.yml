@@ -98,15 +98,24 @@ jobs:
           VIDEO_LANGUAGE: ${{ vars.VIDEO_LANGUAGE || 'hinglish' }}
           SUBTITLE_STYLE: ${{ vars.SUBTITLE_STYLE || 'hinglish' }}
           TTS_VOICE: ${{ vars.TTS_VOICE || 'hi-IN-MadhurNeural' }}
-          TTS_RATE: ${{ vars.TTS_RATE || '+1%' }}
-          TTS_PITCH: ${{ vars.TTS_PITCH || '-2Hz' }}
-          ENABLE_2D_CHARACTER: ${{ vars.ENABLE_2D_CHARACTER || 'true' }}
+          TTS_RATE: ${{ vars.TTS_RATE || '+4%' }}
+          TTS_PITCH: ${{ vars.TTS_PITCH || '-3Hz' }}
+          ENABLE_2D_CHARACTER: ${{ vars.ENABLE_2D_CHARACTER || 'false' }}
+          VISUAL_STYLE: ${{ vars.VISUAL_STYLE || 'cinematic_ai' }}
           SEARCH_QUERIES: ${{ vars.SEARCH_QUERIES }}
 
           # Free AI script keys
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+
+          # Optional ultra-human ElevenLabs voiceover (free tier ~10k chars/mo; falls back to edge-tts)
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID || 'pNInz6obpgDQGcFmaJgB' }}
+
+          # Optional Cloudflare Workers AI (FREE FLUX.1-schnell, NO watermark!)
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
           # Free stock visuals keys (optional; NASA + Wikimedia work without any key)
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}

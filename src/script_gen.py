@@ -17,6 +17,7 @@ class Scene:
     subtitle_text: str
     visual_query: str
     wiki_query: str = ""
+    image_prompt: str = ""
     duration_hint_sec: float = 8.0
 
 
@@ -56,6 +57,7 @@ class VideoScript:
                     "subtitle_text": s.subtitle_text,
                     "visual_query": s.visual_query,
                     "wiki_query": s.wiki_query,
+                    "image_prompt": s.image_prompt,
                     "duration_hint_sec": s.duration_hint_sec,
                 }
                 for s in self.scenes
@@ -87,10 +89,10 @@ def _build_prompt(
 ) -> str:
     language_guide = {
         "hinglish": (
-            "Write `narration_tts` in warm, expressive, HUMAN-sounding conversational Hindi using Devanagari script mixed with common English words "
-            "(like NASA, anti-gravity, patent, lab, experiment, scientist, twist). Use short punchy sentences, rhetorical pauses ('...', '—', commas, '?') "
-            "and natural Indian storyteller phrasing (like 'सोचो ज़रा...', 'पर असल ट्विस्ट तो यहाँ है!', 'सच कहूँ तो...') so the voiceover sounds like a real human creator, NOT a newsreader. "
-            "Write `subtitle_text` in crisp, viral Roman Hinglish (Latin alphabet only, e.g. 'Socho zara... 1979 mein ek basement lab mein bhari metal udne laga!')."
+            "Write `narration_tts` in warm, dramatic, HUMAN-sounding Indian documentary Hindi (Devanagari script mixed with common English words "
+            "like NASA, anti-gravity, patent, lab, experiment, scientist, twist). Think punchy, gripping storytelling like top Indian documentary Shorts "
+            "('सोचो ज़रा...', 'पर असल ट्विस्ट तो यहाँ है!', 'सच मानो...', short dramatic beats separated by '...', '—', commas, '?'). "
+            "Write `subtitle_text` in crisp, bold Roman Hinglish (Latin alphabet only, e.g. 'Is scientist ne 1992 mein gravity ko chunauti di!')."
         ),
         "hindi": (
             "Write BOTH `narration_tts` and `subtitle_text` in crisp, natural Devanagari Hindi suitable for YouTube."
@@ -135,7 +137,7 @@ Do NOT put #shorts in the title or description."""
         hashtag_hint = "#shorts #antigravity #science #mystery #facts"
         title_rule = "Catchy viral title with #shorts (max 85 chars)"
 
-    return f"""You are an expert viral YouTube creator for an Indian science & mystery channel focused strictly on past anti-gravity theories, historical lab incidents, patents, and real scientific skepticism.
+    return f"""You are an expert viral YouTube creator for an Indian science & mystery documentary channel focused strictly on past anti-gravity theories, historical lab incidents, patents, and real scientific skepticism.
 
 Research context:
 {source_context}
@@ -151,7 +153,10 @@ Required opening hook style for THIS video: `{hook_style}`
 Rules:
 1. Create a 100% ORIGINAL, high-retention, factually responsible script (clearly separate historical claims/myths from proven physics!).
 2. {language_guide}
-3. For each scene provide a specific English `visual_query` (3-5 words for NASA/Pixabay/stock search) and `wiki_query` (1-3 words for archival photo search).
+3. For each scene provide:
+   - `visual_query`: 3-5 English words for NASA/stock search.
+   - `wiki_query`: 1-3 English words for archival photo search.
+   - `image_prompt`: A vivid, concrete 18-30 word English visual prompt describing the exact scene for an AI illustrator (subject, era vehicle/machine/lab, action, dramatic orange-vs-cobalt-blue lighting, weather/sparks/mist, NO text or letters!).
 4. Include `novelty_note` in 1-2 short Hinglish sentences explaining clearly WHAT IS NEW/DIFFERENT in this video compared to earlier videos on the channel.
 5. Return STRICT valid JSON only, matching this schema exactly:
 {{
@@ -168,6 +173,7 @@ Rules:
       "subtitle_text": "...",
       "visual_query": "spacecraft propulsion nasa dark",
       "wiki_query": "Superconductivity",
+      "image_prompt": "Glowing copper anti-gravity disc hovering inside a 1950s concrete secret laboratory, vivid orange molten glow against deep cobalt blue storm light, flying sparks and frost mist",
       "duration_hint_sec": 9
     }}
   ]
@@ -245,6 +251,7 @@ def _dict_to_script(
                 subtitle_text=subtitle,
                 visual_query=str(raw_scene.get("visual_query", "space gravity cosmos")).strip(),
                 wiki_query=str(raw_scene.get("wiki_query", "")).strip(),
+                image_prompt=str(raw_scene.get("image_prompt", "")).strip(),
                 duration_hint_sec=float(raw_scene.get("duration_hint_sec", 9.0) or 9.0),
             )
         )

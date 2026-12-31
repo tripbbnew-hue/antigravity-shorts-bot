@@ -98,6 +98,43 @@ def _create_silent_fallback_audio(out_path: Path, duration_sec: float) -> None:
     subprocess.run(cmd, capture_output=True, check=True)
 
 
+def _elevenlabs_save(text: str, settings: Settings, out_path: Path) -> bool:
+    """Optional ultra-human voiceover via ElevenLabs free tier (~10k chars/month)."""
+    if not settings.elevenlabs_api_key:
+        return False
+    try:
+        import requests
+
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{settings.elevenlabs_voice_id}"
+        resp = requests.post(
+            url,
+            headers={
+                "xi-api-key": settings.elevenlabs_api_key,
+                "Content-Type": "application/json",
+                "Accept": "audio/mpeg",
+            },
+            json={
+                "text": text,
+                "model_id": settings.elevenlabs_model,
+                "voice_settings": {
+                    "stability": 0.42,
+                    "similarity_boost": 0.78,
+                    "style": 0.35,
+                    "use_speaker_boost": True,
+                },
+            },
+            timeout=45,
+        )
+        if resp.status_code != 200 or len(resp.content) < 1000:
+            print(f"[tts] ElevenLabs returned HTTP {resp.status_code}; falling back to edge-tts.")
+            return False
+        out_path.write_bytes(resp.content)
+        return True
+    except Exception as exc:
+        print(f"[tts] ElevenLabs failed ({exc}); falling back to edge-tts.")
+        return False
+
+
 def synthesize_scenes(
     scenes: list[Scene],
     settings: Settings,
@@ -110,31 +147,37 @@ def synthesize_scenes(
         raw_path = work_dir / f"scene_{idx:02d}_raw.mp3"
         out_path = work_dir / f"scene_{idx:02d}.mp3"
         used_fallback = False
+        provider_label = settings.tts_voice
         last_exc: Exception | None = None
-        for attempt in range(1, 4):
-            try:
-                asyncio.run(
-                    _edge_tts_save(
-                        scene.narration_tts,
-                        settings.tts_voice,
-                        settings.tts_rate,
-                        settings.tts_pitch,
-                        raw_path,
-                    )
-                )
-                if not raw_path.exists() or raw_path.stat().st_size < 500:
-                    raise RuntimeError("Empty TTS output")
-                last_exc = None
-                break
-            except Exception as exc:
-                last_exc = exc
-                if attempt < 3:
-                    import time
 
-                    wait_s = attempt * 2
-                    print(f"[tts] Retry {attempt}/3 for scene {idx + 1} after transient error: {exc} (waiting {wait_s}s)")
-                    time.sleep(wait_s)
-        if last_exc is not None:
+        if settings.elevenlabs_api_key and _elevenlabs_save(scene.narration_tts, settings, raw_path):
+            provider_label = f"elevenlabs:{settings.elevenlabs_model}"
+        else:
+            for attempt in range(1, 4):
+                try:
+                    asyncio.run(
+                        _edge_tts_save(
+                            scene.narration_tts,
+                            settings.tts_voice,
+                            settings.tts_rate,
+                            settings.tts_pitch,
+                            raw_path,
+                        )
+                    )
+                    if not raw_path.exists() or raw_path.stat().st_size < 500:
+                        raise RuntimeError("Empty TTS output")
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt < 3:
+                        import time
+
+                        wait_s = attempt * 2
+                        print(f"[tts] Retry {attempt}/3 for scene {idx + 1} after transient error: {exc} (waiting {wait_s}s)")
+                        time.sleep(wait_s)
+
+        if last_exc is not None and not raw_path.exists():
             print(f"[tts] Warning: edge-tts failed for scene {idx} after 3 attempts ({last_exc}); creating timed fallback audio.")
             used_fallback = True
             _create_silent_fallback_audio(out_path, max(4.5, min(11.0, scene.duration_hint_sec)))
@@ -156,6 +199,6 @@ def synthesize_scenes(
                 used_fallback=used_fallback,
             )
         )
-        print(f"[tts] Scene {idx + 1}/{len(scenes)}: {duration:.2f}s ({'fallback' if used_fallback else settings.tts_voice})")
+        print(f"[tts] Scene {idx + 1}/{len(scenes)}: {duration:.2f}s ({'fallback' if used_fallback else provider_label})")
 
     return results

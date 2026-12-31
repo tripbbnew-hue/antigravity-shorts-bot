@@ -63,9 +63,10 @@ class Settings:
     video_language: str = field(default_factory=lambda: os.getenv("VIDEO_LANGUAGE", "hinglish").strip().lower())
     subtitle_style: str = field(default_factory=lambda: os.getenv("SUBTITLE_STYLE", "hinglish").strip().lower())
     tts_voice: str = field(default_factory=lambda: os.getenv("TTS_VOICE", "hi-IN-MadhurNeural").strip())
-    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+1%").strip())
-    tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "-2Hz").strip())
-    enable_2d_character: bool = field(default_factory=lambda: _env_bool("ENABLE_2D_CHARACTER", True))
+    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+4%").strip())
+    tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "-3Hz").strip())
+    enable_2d_character: bool = field(default_factory=lambda: _env_bool("ENABLE_2D_CHARACTER", False))
+    visual_style: str = field(default_factory=lambda: os.getenv("VISUAL_STYLE", "cinematic_ai").strip().lower())
     target_duration_sec: int = field(default_factory=lambda: _env_int("TARGET_DURATION_SEC", 48))
     long_target_duration_sec: int = field(default_factory=lambda: _env_int("LONG_TARGET_DURATION_SEC", 180))
 
@@ -80,6 +81,15 @@ class Settings:
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip())
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", "").strip())
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip())
+
+    # Optional ultra-human ElevenLabs voiceover (free tier ~10k chars/mo; falls back cleanly to edge-tts)
+    elevenlabs_api_key: str = field(default_factory=lambda: os.getenv("ELEVENLABS_API_KEY", "").strip())
+    elevenlabs_voice_id: str = field(default_factory=lambda: os.getenv("ELEVENLABS_VOICE_ID", "pNInz6obpgDQGcFmaJgB").strip())
+    elevenlabs_model: str = field(default_factory=lambda: os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip())
+
+    # Optional Cloudflare Workers AI (FREE FLUX.1-schnell, NO watermark!)
+    cloudflare_account_id: str = field(default_factory=lambda: os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip())
+    cloudflare_api_token: str = field(default_factory=lambda: os.getenv("CLOUDFLARE_API_TOKEN", "").strip())
 
     pexels_api_key: str = field(default_factory=lambda: os.getenv("PEXELS_API_KEY", "").strip())
     pixabay_api_key: str = field(default_factory=lambda: os.getenv("PIXABAY_API_KEY", "").strip())

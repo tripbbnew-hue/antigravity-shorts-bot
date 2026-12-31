@@ -129,12 +129,13 @@ def main() -> int:
     scene_audios = synthesize_scenes(script.scenes, settings, work_dir / "audio")
     total_dur = sum(a.duration_sec for a in scene_audios)
 
-    # 4. Free visuals (Pixabay video/photo -> NASA zero-key -> Wikimedia -> Sci-Fi backdrop)
+    # 4. Free visuals (Cloudflare FLUX / Pollinations AI art -> stock -> NASA -> Wikimedia -> Sci-Fi backdrop)
     scene_visuals = fetch_scene_visuals(
         script.scenes,
         settings,
         work_dir / "visuals",
         offline_only=args.offline,
+        video_format=video_format,
     )
 
     # 5. Build 9:16 vertical Short or 16:9 horizontal weekly documentary with 2D talking host
