@@ -90,6 +90,33 @@ def _fetch_pexels_photo(query: str, api_key: str, dest: Path) -> SceneVisual | N
     return None
 
 
+def _fetch_pixabay_video(query: str, api_key: str, dest: Path) -> SceneVisual | None:
+    if not api_key:
+        return None
+    try:
+        resp = requests.get(
+            "https://pixabay.com/api/videos/",
+            headers={"User-Agent": USER_AGENT},
+            params={"key": api_key, "q": query, "video_type": "all", "per_page": 6, "safesearch": "true"},
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            return None
+        hits = resp.json().get("hits", [])
+        random.shuffle(hits)
+        for hit in hits:
+            videos = hit.get("videos", {}) or {}
+            # Prefer medium/large MP4 (fast download, sharp after 9:16 crop)
+            for quality in ("medium", "large", "small"):
+                candidate = videos.get(quality) or {}
+                url = candidate.get("url")
+                if url and int(candidate.get("height") or 0) >= 540 and _download_file(url, dest):
+                    return SceneVisual(scene_index=-1, path=dest, kind="video", credit=f"Pixabay Video #{hit.get('id')}")
+    except Exception:
+        return None
+    return None
+
+
 def _fetch_pixabay_photo(query: str, api_key: str, dest: Path) -> SceneVisual | None:
     if not api_key:
         return None
@@ -109,6 +136,32 @@ def _fetch_pixabay_photo(query: str, api_key: str, dest: Path) -> SceneVisual | 
         url = chosen.get("largeImageURL") or chosen.get("webformatURL")
         if url and _download_file(url, dest):
             return SceneVisual(scene_index=-1, path=dest, kind="image", credit=f"Pixabay #{chosen.get('id')}")
+    except Exception:
+        return None
+    return None
+
+
+def _fetch_nasa_image(query: str, dest: Path) -> SceneVisual | None:
+    """100% free, ZERO-API-key public domain space/physics/lab imagery from NASA."""
+    search_term = (query or "").strip() or "gravity space physics"
+    try:
+        resp = requests.get(
+            "https://images-api.nasa.gov/search",
+            headers={"User-Agent": USER_AGENT},
+            params={"q": search_term, "media_type": "image", "page_size": 8},
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            return None
+        items = resp.json().get("collection", {}).get("items", []) or []
+        random.shuffle(items)
+        for item in items:
+            links = item.get("links") or []
+            img_link = next((lk.get("href") for lk in links if lk.get("render") == "image" and lk.get("href")), "")
+            meta = (item.get("data") or [{}])[0]
+            title = str(meta.get("title") or "NASA Archive")[:40]
+            if img_link and _download_file(img_link, dest):
+                return SceneVisual(scene_index=-1, path=dest, kind="image", credit=f"NASA: {title}")
     except Exception:
         return None
     return None
@@ -235,18 +288,27 @@ def fetch_scene_visuals(
     for idx, scene in enumerate(scenes):
         found: SceneVisual | None = None
         if not offline_only:
-            # 1. Pexels stock video (best motion!)
+            # 1. Pexels stock video (optional free key)
             if settings.pexels_api_key:
                 found = _fetch_pexels_video(scene.visual_query, settings.pexels_api_key, work_dir / f"scene_{idx:02d}.mp4")
-            # 2. Pexels portrait photo
+            # 2. Pixabay stock video (free Pexels alternative!)
+            if found is None and settings.pixabay_api_key:
+                found = _fetch_pixabay_video(scene.visual_query, settings.pixabay_api_key, work_dir / f"scene_{idx:02d}.mp4")
+            # 3. Pexels portrait photo (optional free key)
             if found is None and settings.pexels_api_key:
                 found = _fetch_pexels_photo(scene.visual_query, settings.pexels_api_key, work_dir / f"scene_{idx:02d}.jpg")
-            # 3. Pixabay vertical photo
+            # 4. Pixabay vertical photo (optional free key)
             if found is None and settings.pixabay_api_key:
                 found = _fetch_pixabay_photo(scene.visual_query, settings.pixabay_api_key, work_dir / f"scene_{idx:02d}.jpg")
-            # 4. Wikimedia Commons archival photo (100% free, zero API key!)
+            # 5. Wikimedia Commons archival photo (100% free, ZERO API key!)
             if found is None:
                 found = _fetch_wikimedia_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
+            # 6. NASA Image Library (100% free, ZERO API key — awesome space/physics/lab photos!)
+            if found is None:
+                found = _fetch_nasa_image(scene.wiki_query or scene.visual_query, work_dir / f"scene_{idx:02d}.jpg")
+            # 7. Broad NASA gravity/space fallback so scenes rarely hit procedural backdrop
+            if found is None:
+                found = _fetch_nasa_image("gravity space physics laboratory", work_dir / f"scene_{idx:02d}.jpg")
 
         if found is None:
             found = _generate_scifi_backdrop(work_dir / f"scene_{idx:02d}.jpg", idx, settings.width, settings.height)
