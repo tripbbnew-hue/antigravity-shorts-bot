@@ -47,6 +47,14 @@ DEFAULT_SEARCH_QUERIES = [
     "nazi die glocke anti gravity mystery",
     "eugene podkletnov spinning superconductor",
     "otis t carr flying saucer",
+    "project greenglow anti gravity bae systems",
+    "john searl levitating disc generator",
+    "nasa emdrive impossible engine physics",
+    "nikola tesla dynamic theory of gravity",
+    "heim theory anti gravity propulsion",
+    "gravity shielding experiment physics",
+    "electromagnetic levitation secret patent",
+    "alcubierre warp drive nasa physics",
 ]
 
 
@@ -59,6 +67,7 @@ class Settings:
     tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "-2Hz").strip())
     enable_2d_character: bool = field(default_factory=lambda: _env_bool("ENABLE_2D_CHARACTER", True))
     target_duration_sec: int = field(default_factory=lambda: _env_int("TARGET_DURATION_SEC", 48))
+    long_target_duration_sec: int = field(default_factory=lambda: _env_int("LONG_TARGET_DURATION_SEC", 180))
 
     search_queries: list[str] = field(
         default_factory=lambda: _env_list("SEARCH_QUERIES", DEFAULT_SEARCH_QUERIES)

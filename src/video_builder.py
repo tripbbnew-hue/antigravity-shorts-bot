@@ -51,49 +51,80 @@ def _pick_scene_mood(scene_index: int, total_scenes: int) -> str:
     return "explain"
 
 
+ASS_THEME_COLORS: dict[str, str] = {
+    "cyan": "&H00FFE500",      # ASS BGR hex (#00e5ff)
+    "amber": "&H0046D6FF",     # (#ffd646)
+    "violet": "&H00FCB4D8",    # (#d8b4fc)
+    "emerald": "&H00A8E810",   # (#10e8a8)
+    "crimson": "&H006C5CFF",   # (#ff5c6c)
+}
+
+
 def write_ass_subtitles(
     scene_audios: list[SceneAudio],
     badge_text: str,
     title_text: str,
     settings: Settings,
     out_ass: Path,
+    *,
+    video_format: str = "short",
+    theme: str = "cyan",
 ) -> Path:
     font_name = _pick_subtitle_font(settings)
     total_dur = sum(a.duration_sec for a in scene_audios)
-    caption_margin_v = 290 if settings.enable_2d_character else 410
+    accent_bgr = ASS_THEME_COLORS.get(theme, ASS_THEME_COLORS["cyan"])
+
+    is_long = video_format == "long"
+    res_w = 1920 if is_long else settings.width
+    res_h = 1080 if is_long else settings.height
+
+    if is_long:
+        cap_size = 44
+        cap_align = 1          # bottom-left
+        margin_l, margin_r, margin_v = 80, 460, 72
+        badge_align, badge_ml, badge_mv = 7, 70, 56
+        wm_align, wm_ml, wm_mv = 7, 72, 118
+    else:
+        cap_size = 54
+        cap_align = 2          # bottom-center
+        margin_l, margin_r = 90, 90
+        margin_v = 290 if settings.enable_2d_character else 410
+        badge_align, badge_ml, badge_mv = 8, 60, 135
+        wm_align, wm_ml, wm_mv = 8, 40, 210
 
     header = f"""[Script Info]
 Title: {title_text}
 ScriptType: v4.00+
-PlayResX: {settings.width}
-PlayResY: {settings.height}
+PlayResX: {res_w}
+PlayResY: {res_h}
 WrapStyle: 2
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Caption,{font_name},54,&H00FFFFFF,&H0000FFFF,&H00000000,&H99000000,-1,0,0,0,100,100,1,0,1,6,2,2,90,90,{caption_margin_v},1
-Style: CaptionAccent,{font_name},56,&H0000E5FF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,102,102,1,0,1,6,2,2,90,90,{caption_margin_v},1
-Style: Badge,{font_name},34,&H0000E5FF,&H0000E5FF,&H00121824,&HCC121824,-1,0,0,0,100,100,3,0,3,14,0,8,60,60,135,1
-Style: Watermark,{font_name},25,&HAAFFFFFF,&HAAFFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,2,0,1,2,0,8,40,40,210,1
+Style: Caption,{font_name},{cap_size},&H00FFFFFF,{accent_bgr},&H00000000,&H99000000,-1,0,0,0,100,100,1,0,1,5,2,{cap_align},{margin_l},{margin_r},{margin_v},1
+Style: CaptionAccent,{font_name},{cap_size + 2},{accent_bgr},&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,101,101,1,0,1,5,2,{cap_align},{margin_l},{margin_r},{margin_v},1
+Style: Badge,{font_name},{30 if is_long else 34},{accent_bgr},{accent_bgr},&H00121824,&HCC121824,-1,0,0,0,100,100,3,0,3,14,0,{badge_align},{badge_ml},60,{badge_mv},1
+Style: Watermark,{font_name},{22 if is_long else 25},&HBBFFFFFF,&HBBFFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,2,0,1,2,0,{wm_align},{wm_ml},40,{wm_mv},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines: list[str] = [header.rstrip()]
 
-    # Persistent top badge & small sub-label
     if badge_text:
         lines.append(
             f"Dialogue: 2,{_format_ass_time(0)},{_format_ass_time(total_dur)},Badge,,0,0,0,,{_escape_ass(badge_text)}"
         )
+    sub_label = "DEEP-DIVE ARCHIVE  •  HORIZONTAL SPECIAL" if is_long else "PAST THEORY & SCIENCE ARCHIVE"
     lines.append(
-        f"Dialogue: 1,{_format_ass_time(0)},{_format_ass_time(total_dur)},Watermark,,0,0,0,,PAST THEORY & SCIENCE ARCHIVE"
+        f"Dialogue: 1,{_format_ass_time(0)},{_format_ass_time(total_dur)},Watermark,,0,0,0,,{sub_label}"
     )
 
+    words_per = 6 if is_long else 4
     cursor = 0.0
     for idx, sa in enumerate(scene_audios):
-        chunks = _chunk_words(sa.subtitle_text, words_per_chunk=4)
+        chunks = _chunk_words(sa.subtitle_text, words_per_chunk=words_per)
         if not chunks:
             cursor += sa.duration_sec
             continue
@@ -104,7 +135,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             chunk_dur = sa.duration_sec * (weight / total_w)
             chunk_end = min(cursor + sa.duration_sec, chunk_start + chunk_dur)
             style = "CaptionAccent" if (idx == 0 and c_idx == 0) or c_idx % 3 == 2 else "Caption"
-            safe_txt = _escape_ass(chunk.upper() if settings.subtitle_style == "hinglish" and settings.video_language != "hindi" else chunk)
+            safe_txt = _escape_ass(
+                chunk.upper() if (not is_long and settings.subtitle_style == "hinglish" and settings.video_language != "hindi") else chunk
+            )
             lines.append(
                 f"Dialogue: 3,{_format_ass_time(chunk_start)},{_format_ass_time(chunk_end)},{style},,0,0,0,,{{\\fad(80,80)}}{safe_txt}"
             )
@@ -122,8 +155,14 @@ def _render_scene_clip(
     out_clip: Path,
     total_scenes: int,
     work_dir: Path,
+    *,
+    video_format: str = "short",
+    theme: str = "cyan",
 ) -> Path:
-    w, h, fps = settings.width, settings.height, settings.fps
+    is_long = video_format == "long"
+    w = 1920 if is_long else settings.width
+    h = 1080 if is_long else settings.height
+    fps = settings.fps
     dur = max(1.0, audio.duration_sec)
     total_frames = max(fps, int(round(dur * fps)))
 
@@ -131,7 +170,8 @@ def _render_scene_clip(
     if settings.enable_2d_character:
         mood = _pick_scene_mood(visual.scene_index, total_scenes)
         char_mov = work_dir / f"host_{visual.scene_index:02d}.mov"
-        print(f"[character] Animating 2D host (scene {visual.scene_index + 1}, mood={mood})...")
+        avatar_size = 360 if is_long else 500
+        print(f"[character] Animating 2D host (scene {visual.scene_index + 1}, mood={mood}, theme={theme})...")
         render_character_video_overlay(
             audio_path=audio.audio_path,
             duration_sec=dur,
@@ -139,6 +179,9 @@ def _render_scene_clip(
             mood=mood,
             scene_index=visual.scene_index,
             out_mov=char_mov,
+            width=avatar_size,
+            height=avatar_size,
+            theme=theme,
         )
 
     if visual.kind == "video":
@@ -151,9 +194,9 @@ def _render_scene_clip(
         input_args = ["-stream_loop", "-1", "-i", str(visual.path)]
     else:
         if visual.scene_index % 2 == 0:
-            z_expr = "min(zoom+0.0009,1.16)"
+            z_expr = "min(zoom+0.0007,1.14)" if is_long else "min(zoom+0.0009,1.16)"
         else:
-            z_expr = "if(eq(on,1),1.16,max(1.0,zoom-0.0009))"
+            z_expr = "if(eq(on,1),1.14,max(1.0,zoom-0.0007))" if is_long else "if(eq(on,1),1.16,max(1.0,zoom-0.0009))"
         bg_vf = (
             f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,"
             f"crop={w * 2}:{h * 2},"
@@ -165,6 +208,7 @@ def _render_scene_clip(
         input_args = ["-i", str(visual.path)]
 
     if char_mov is not None:
+        overlay_xy = "W-w-50:H-h-48" if is_long else "(W-w)/2:970"
         cmd = [
             "ffmpeg",
             "-y",
@@ -178,7 +222,7 @@ def _render_scene_clip(
             "-filter_complex",
             (
                 f"[0:v]{bg_vf}[bg];"
-                f"[bg][1:v]overlay=(W-w)/2:970:format=auto[vout]"
+                f"[bg][1:v]overlay={overlay_xy}:format=auto[vout]"
             ),
             "-map",
             "[vout]",
@@ -250,6 +294,9 @@ def build_final_video(
     settings: Settings,
     work_dir: Path,
     final_mp4: Path,
+    *,
+    video_format: str = "short",
+    theme: str = "cyan",
 ) -> Path:
     work_dir.mkdir(parents=True, exist_ok=True)
     final_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -258,8 +305,11 @@ def build_final_video(
     total_scenes = len(scene_audios)
     for sa, sv in zip(scene_audios, scene_visuals):
         clip_path = work_dir / f"clip_{sa.scene_index:02d}.mp4"
-        print(f"[video] Rendering scene {sa.scene_index + 1}/{total_scenes} ({sa.duration_sec:.2f}s)...")
-        _render_scene_clip(sv, sa, settings, clip_path, total_scenes, work_dir)
+        print(f"[video] Rendering {video_format} scene {sa.scene_index + 1}/{total_scenes} ({sa.duration_sec:.2f}s)...")
+        _render_scene_clip(
+            sv, sa, settings, clip_path, total_scenes, work_dir,
+            video_format=video_format, theme=theme,
+        )
         clip_paths.append(clip_path)
 
     concat_list = work_dir / "concat.txt"
@@ -286,7 +336,10 @@ def build_final_video(
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg concat failed: {res.stderr[-800:]}")
 
-    ass_path = write_ass_subtitles(scene_audios, badge_text, title_text, settings, work_dir / "captions.ass")
+    ass_path = write_ass_subtitles(
+        scene_audios, badge_text, title_text, settings, work_dir / "captions.ass",
+        video_format=video_format, theme=theme,
+    )
     total_dur = sum(a.duration_sec for a in scene_audios)
 
     ass_escaped = str(ass_path.resolve()).replace("\\", "/").replace(":", "\\:")

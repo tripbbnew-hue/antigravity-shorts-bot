@@ -10,8 +10,14 @@ def is_youtube_configured(settings: Settings) -> bool:
     return bool(settings.youtube_client_id and settings.youtube_client_secret and settings.youtube_refresh_token)
 
 
-def upload_youtube_short(video_path: Path, script: VideoScript, settings: Settings) -> str:
-    """Upload a vertical video as a YouTube Short via official YouTube Data API v3."""
+def upload_youtube_short(
+    video_path: Path,
+    script: VideoScript,
+    settings: Settings,
+    *,
+    video_format: str = "short",
+) -> str:
+    """Upload a vertical Short (9:16) or horizontal Long video (16:9) via YouTube Data API v3."""
     if not is_youtube_configured(settings):
         raise RuntimeError(
             "YouTube OAuth secrets missing (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN)."
@@ -34,14 +40,21 @@ def upload_youtube_short(video_path: Path, script: VideoScript, settings: Settin
 
     youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
 
-    title = script.youtube_title.strip() or f"{script.title} #shorts"
-    if "#shorts" not in title.lower():
+    is_short = video_format != "long"
+    title = script.youtube_title.strip() or script.title
+    if is_short and "#shorts" not in title.lower():
         title = f"{title[:88]} #shorts"
+    elif not is_short:
+        title = title.replace("#shorts", "").replace("#Shorts", "").strip()
     title = title[:100]
 
     description = script.youtube_description.strip()
-    if "#shorts" not in description.lower():
+    if is_short and "#shorts" not in description.lower():
         description = f"{description}\n\n#shorts #antigravity #science"
+    elif not is_short:
+        description = description.replace("#shorts", "").replace("#Shorts", "").strip()
+        if "#antigravity" not in description.lower():
+            description = f"{description}\n\n#antigravity #science #physics #documentary"
 
     body = {
         "snippet": {
@@ -68,5 +81,6 @@ def upload_youtube_short(video_path: Path, script: VideoScript, settings: Settin
             print(f"[youtube] Upload progress: {int(status.progress() * 100)}%")
 
     video_id = str(response.get("id", ""))
-    print(f"[youtube] Uploaded successfully: https://youtube.com/shorts/{video_id}")
+    out_url = f"https://youtube.com/shorts/{video_id}" if is_short else f"https://www.youtube.com/watch?v={video_id}"
+    print(f"[youtube] Uploaded successfully: {out_url}")
     return video_id

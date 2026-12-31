@@ -1,9 +1,15 @@
 name: Anti-Gravity Auto Shorts & Reels Bot
 
 on:
-  # Runs daily at 01:30 PM IST (08:00 UTC) — edit cron as needed
+  # Safe YouTube Data API v3 free quota (10,000 units/day; each upload = ~1,600 units):
+  #   - 3 daily vertical Shorts (9:16) at prime IST engagement slots = ~4,800 units/day
+  #   - 1 weekly horizontal Long video (16:9) every Sunday 11:00 AM IST = ~1,600 units
+  #   Total Sunday max = ~6,400 units/day (plenty of safety margin!)
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "30 3 * * *"    # Daily 09:00 AM IST — Short (9:16)
+    - cron: "0 8 * * *"     # Daily 01:30 PM IST — Short (9:16)
+    - cron: "0 14 * * *"    # Daily 07:30 PM IST — Short (9:16)
+    - cron: "30 5 * * 0"    # Weekly Sunday 11:00 AM IST — Horizontal Long (16:9)
 
   # Manual trigger directly from GitHub Actions tab
   workflow_dispatch:
@@ -17,8 +23,16 @@ on:
           - post
           - build
           - dry-run
+      format:
+        description: "Video format (short = 9:16 vertical | long = 16:9 horizontal)"
+        required: false
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
       topic:
-        description: "Optional custom topic (blank = auto scan viral videos)"
+        description: "Optional custom topic (blank = auto scan trending viral videos)"
         required: false
         default: ""
         type: string
@@ -33,7 +47,7 @@ on:
           - instagram
 
 permissions:
-  contents: write   # Needed to commit posted_history.json & create/delete temp IG staging release
+  contents: write   # Needed to commit posted_history.json, reports/daily_report.md, & temp IG staging
 
 concurrency:
   group: antigravity-shorts-bot
@@ -42,7 +56,7 @@ concurrency:
 jobs:
   create-and-post:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -89,16 +103,16 @@ jobs:
           ENABLE_2D_CHARACTER: ${{ vars.ENABLE_2D_CHARACTER || 'true' }}
           SEARCH_QUERIES: ${{ vars.SEARCH_QUERIES }}
 
-          # Free AI script keys (add at least GEMINI_API_KEY for best original scripts)
+          # Free AI script keys
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
-          # Free stock visuals keys (optional; Wikimedia Commons works without any key)
+          # Free stock visuals keys (optional; NASA + Wikimedia work without any key)
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
 
-          # Official YouTube Data API v3 (optional API key + OAuth for uploads)
+          # Official YouTube Data API v3
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -119,32 +133,40 @@ jobs:
           MODE="${{ inputs.mode || 'post' }}"
           PLATFORM="${{ inputs.platform || 'both' }}"
           CUSTOM_TOPIC="${{ inputs.topic || '' }}"
+          FORMAT="${{ inputs.format || 'short' }}"
+          if [ "${{ github.event.schedule }}" = "30 5 * * 0" ]; then
+            FORMAT="long"
+          fi
+          echo "Selected run -> mode=$MODE format=$FORMAT platform=$PLATFORM"
           if [ -n "$CUSTOM_TOPIC" ]; then
-            python -m src.main --mode "$MODE" --platform "$PLATFORM" --topic "$CUSTOM_TOPIC"
+            python -m src.main --mode "$MODE" --format "$FORMAT" --platform "$PLATFORM" --topic "$CUSTOM_TOPIC"
           else
-            python -m src.main --mode "$MODE" --platform "$PLATFORM"
+            python -m src.main --mode "$MODE" --format "$FORMAT" --platform "$PLATFORM"
           fi
 
-      - name: Save generated Short as downloadable workflow artifact
+      - name: Save generated video & metadata as downloadable artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: latest-antigravity-short
+          name: latest-antigravity-video
           path: |
             output/latest_short.mp4
+            output/latest_long.mp4
             output/latest_metadata.json
+            reports/latest_report.json
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Commit updated posted_history.json
+      - name: Commit updated history and daily report
         if: ${{ inputs.mode == 'post' || github.event_name == 'schedule' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/posted_history.json
+          git add data/posted_history.json reports/
           if ! git diff --staged --quiet; then
-            git commit -m "chore: record posted anti-gravity short"
+            git commit -m "chore: record posted video and update daily report"
+            git pull --rebase origin main || true
             git push
           else
-            echo "No history changes to commit."
+            echo "No history/report changes to commit."
           fi

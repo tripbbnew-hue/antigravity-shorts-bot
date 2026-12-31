@@ -229,7 +229,7 @@ def load_seed_topics() -> list[dict[str, Any]]:
     return json.loads(SEED_TOPICS_FILE.read_text(encoding="utf-8"))
 
 
-def pick_seed_topic(history: HistoryStore) -> ViralTopic:
+def pick_seed_topic(history: HistoryStore, *, video_format: str = "short") -> ViralTopic:
     seeds = load_seed_topics()
     if not seeds:
         return ViralTopic(
@@ -243,8 +243,12 @@ def pick_seed_topic(history: HistoryStore) -> ViralTopic:
             wiki_queries=["Gravity", "Tesla coil", "Superconductivity"],
         )
 
-    unused = [item for item in seeds if not history.is_topic_used(item["slug"])]
-    chosen = unused[0] if unused else random.choice(seeds)
+    unused = [
+        item for item in seeds
+        if not history.is_topic_used(item["slug"], video_format=video_format)
+        and not history.is_title_too_similar(item["title"], video_format=video_format)
+    ]
+    chosen = random.choice(unused) if unused else random.choice(seeds)
     return ViralTopic(
         slug=chosen["slug"],
         title=chosen["title"],
@@ -272,6 +276,10 @@ def _infer_wiki_queries(title: str) -> list[str]:
         return ["Nikola Tesla", "Flying saucer", "Moon surface", "Aerospace engineering", "Patent drawing"]
     if "emdrive" in low or "nasa" in low or "thruster" in low:
         return ["Spacecraft propulsion", "Ion thruster", "Rocket engine", "Isaac Newton", "Deep space"]
+    if "warp" in low or "alcubierre" in low or "heim" in low:
+        return ["Spacetime", "Black hole", "General relativity", "NASA spacecraft", "Galaxy"]
+    if "searl" in low or "magnet" in low:
+        return ["Magnet", "Faraday cage", "Electric generator", "Copper coil", "Electromagnetism"]
     return ["Tesla coil", "Superconductivity", "General relativity", "Spacetime", "Physics laboratory"]
 
 
@@ -281,6 +289,7 @@ def find_viral_topic(
     *,
     custom_topic: str = "",
     offline_only: bool = False,
+    video_format: str = "short",
 ) -> ViralTopic:
     if custom_topic.strip():
         clean = custom_topic.strip()
@@ -295,15 +304,15 @@ def find_viral_topic(
         )
 
     if offline_only:
-        return pick_seed_topic(history)
+        return pick_seed_topic(history, video_format=video_format)
 
-    # Rotate queries slightly across runs to diversify topics
     queries = list(settings.search_queries)
     random.shuffle(queries)
     candidates: list[ViralTopic] = []
     seen_ids: set[str] = set()
 
-    for query in queries[:3]:
+    query_batch = 6 if video_format == "long" else 5
+    for query in queries[:query_batch]:
         rows: list[dict[str, Any]] = []
         if settings.youtube_api_key:
             try:
@@ -312,23 +321,31 @@ def find_viral_topic(
                 print(f"[scanner] YouTube API search failed for '{query}': {exc}")
         if not rows:
             try:
-                rows = _search_via_ytdlp(query, max_results=6)
+                rows = _search_via_ytdlp(query, max_results=8)
             except Exception as exc:
                 print(f"[scanner] yt-dlp search failed for '{query}': {exc}")
 
         for row in rows:
             vid = row.get("id", "")
-            if not vid or vid in seen_ids or history.is_video_used(vid):
+            row_title = row.get("title", "")
+            if not vid or vid in seen_ids or history.is_video_used(vid, video_format=video_format):
                 continue
             seen_ids.add(vid)
             dur = int(row.get("duration") or 0)
-            if dur and (dur < settings.min_video_duration_sec or dur > settings.max_video_duration_sec):
+            if video_format == "long":
+                if dur and (dur < 120 or dur > 2400):
+                    continue
+            else:
+                if dur and (dur < settings.min_video_duration_sec or dur > settings.max_video_duration_sec):
+                    continue
+            slug = slugify(row_title)
+            if history.is_topic_used(slug, video_format=video_format):
                 continue
-            slug = slugify(row.get("title", ""))
-            if history.is_topic_used(slug):
+            if history.is_title_too_similar(row_title, video_format=video_format):
+                print(f"[scanner] Skipping similar/duplicate topic: '{row_title[:60]}'")
                 continue
             score = _score_candidate(
-                row.get("title", ""),
+                row_title,
                 row.get("description", ""),
                 int(row.get("view_count") or 0),
                 dur,
@@ -338,7 +355,7 @@ def find_viral_topic(
             candidates.append(
                 ViralTopic(
                     slug=slug,
-                    title=row.get("title", ""),
+                    title=row_title,
                     summary=(row.get("description") or "")[:700],
                     source_type="youtube_scan",
                     source_video_id=vid,
@@ -347,20 +364,21 @@ def find_viral_topic(
                     channel=row.get("channel", ""),
                     score=score,
                     visual_keywords=["physics laboratory dark", "space gravity cosmos", "vintage science mystery", "electricity tesla coil"],
-                    wiki_queries=_infer_wiki_queries(row.get("title", "")),
+                    wiki_queries=_infer_wiki_queries(row_title),
                 )
             )
 
     if not candidates:
         print("[scanner] No new online viral videos found; using curated seed topic bank.")
-        return pick_seed_topic(history)
+        return pick_seed_topic(history, video_format=video_format)
 
     candidates.sort(key=lambda c: c.score, reverse=True)
+    # Pick randomly among top 3 fresh trending candidates so runs stay exciting & diverse
     top_pool = candidates[: max(1, min(3, settings.max_viral_candidates, len(candidates)))]
-    chosen = top_pool[0]
+    chosen = top_pool[0] if video_format == "long" else random.choice(top_pool)
 
     print(
-        f"[scanner] Selected viral topic: '{chosen.title}' "
+        f"[scanner] Selected viral topic ({video_format}): '{chosen.title}' "
         f"(views={chosen.view_count:,}, score={chosen.score:.2f}, id={chosen.source_video_id})"
     )
     transcript = _fetch_transcript_excerpt(chosen.source_video_id)

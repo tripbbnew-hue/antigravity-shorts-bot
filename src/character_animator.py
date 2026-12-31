@@ -71,6 +71,15 @@ def _draw_rounded_line(
     draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill=color)
 
 
+THEME_PALETTES: dict[str, dict[str, tuple[int, int, int]]] = {
+    "cyan": {"ring": (56, 189, 248), "glow": (0, 229, 255), "hoodie": (30, 56, 108), "hoodie_dark": (20, 38, 76), "bg": (12, 20, 42)},
+    "amber": {"ring": (251, 191, 36), "glow": (255, 214, 70), "hoodie": (92, 52, 22), "hoodie_dark": (62, 34, 14), "bg": (32, 20, 12)},
+    "violet": {"ring": (192, 132, 252), "glow": (216, 180, 254), "hoodie": (66, 36, 108), "hoodie_dark": (44, 24, 74), "bg": (22, 12, 38)},
+    "emerald": {"ring": (52, 211, 153), "glow": (16, 232, 168), "hoodie": (18, 76, 68), "hoodie_dark": (12, 52, 46), "bg": (10, 28, 26)},
+    "crimson": {"ring": (248, 113, 113), "glow": (255, 92, 108), "hoodie": (104, 28, 44), "hoodie_dark": (72, 18, 30), "bg": (32, 12, 18)},
+}
+
+
 def _render_host_sprite(
     *,
     width: int = 560,
@@ -82,13 +91,16 @@ def _render_host_sprite(
     head_tilt: float = 0.0,
     gesture_phase: float = 0.0,
     glow_level: float = 0.0,
+    theme: str = "cyan",
 ) -> Image.Image:
     """
     Draw a crisp, expressive 2D cel-shaded Indian science host character inside a sleek
     circular studio badge (fast 2x supersampled Pillow rendering, true alpha compositing).
     """
+    pal = THEME_PALETTES.get(theme, THEME_PALETTES["cyan"])
+    base_size = 560
     scale = 2
-    W, H = width * scale, height * scale
+    W, H = base_size * scale, base_size * scale
     cx, cy = W // 2, H // 2
     bob_y = int(head_bob * scale)
 
@@ -99,9 +111,9 @@ def _render_host_sprite(
     base_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     bd = ImageDraw.Draw(base_layer)
     bd.ellipse([cx - outer_r - 12 * scale, cy - outer_r - 12 * scale, cx + outer_r + 12 * scale, cy + outer_r + 12 * scale],
-               outline=(0, 229, 255, int(45 + 90 * glow_level)), width=int(10 * scale))
+               outline=(*pal["glow"], int(45 + 90 * glow_level)), width=int(10 * scale))
     bd.ellipse([cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r],
-               fill=(12, 20, 42, 232), outline=(56, 189, 248, ring_alpha), width=int(7 * scale))
+               fill=(*pal["bg"], 234), outline=(*pal["ring"], ring_alpha), width=int(7 * scale))
     canvas.alpha_composite(base_layer)
 
     # Draw character onto inner transparent layer, then clip cleanly to circle badge!
@@ -113,9 +125,9 @@ def _render_host_sprite(
     outline = (20, 24, 38, 255)
     hair = (24, 28, 42, 255)
     hair_shine = (74, 86, 122, 255)
-    hoodie = (30, 56, 108, 255)
-    hoodie_dark = (20, 38, 76, 255)
-    hoodie_trim = (0, 229, 255, 255)
+    hoodie = (*pal["hoodie"], 255)
+    hoodie_dark = (*pal["hoodie_dark"], 255)
+    hoodie_trim = (*pal["glow"], 255)
     shirt_inner = (240, 246, 255, 255)
     glasses_frame = (24, 30, 48, 255)
 
@@ -301,11 +313,11 @@ def _render_host_sprite(
     md.ellipse([cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r], fill=255)
     canvas.paste(char_layer, (0, 0), mask=Image.fromarray(np.minimum(np.array(char_layer.split()[-1]), np.array(mask))))
 
-    # Re-stroke crisp outer cyan ring on top of clipped edge
+    # Re-stroke crisp outer themed ring on top of clipped edge
     ring_top = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     rd = ImageDraw.Draw(ring_top)
     rd.ellipse([cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r],
-               outline=(56, 189, 248, ring_alpha), width=int(7 * scale))
+               outline=(*pal["ring"], ring_alpha), width=int(7 * scale))
     canvas.alpha_composite(ring_top)
 
     return canvas.resize((width, height), resample=Image.Resampling.LANCZOS)
@@ -321,6 +333,7 @@ def render_character_video_overlay(
     out_mov: Path,
     width: int = 500,
     height: int = 500,
+    theme: str = "cyan",
 ) -> Path:
     """
     Generate a transparent lip-synced 2D circular host overlay video (.mov qtrle)
@@ -374,6 +387,7 @@ def render_character_video_overlay(
                 head_tilt=float(tilt_q * 1.2),
                 gesture_phase=gesture_q * 1.1,
                 glow_level=mouth_q / 4.0,
+                theme=theme,
             )
             raw = sprite.tobytes()
             if len(cache) < 160:

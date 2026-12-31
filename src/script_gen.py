@@ -30,6 +30,9 @@ class VideoScript:
     youtube_tags: list[str] = field(default_factory=list)
     instagram_caption: str = ""
     source_provider: str = "fallback"
+    hook_style: str = ""
+    novelty_note: str = ""
+    video_format: str = "short"
 
     @property
     def full_narration_tts(self) -> str:
@@ -39,6 +42,9 @@ class VideoScript:
         return {
             "title": self.title,
             "badge_text": self.badge_text,
+            "video_format": self.video_format,
+            "hook_style": self.hook_style,
+            "novelty_note": self.novelty_note,
             "source_provider": self.source_provider,
             "youtube_title": self.youtube_title,
             "youtube_description": self.youtube_description,
@@ -70,7 +76,15 @@ def _extract_json_block(text: str) -> dict[str, Any]:
     return json.loads(raw)
 
 
-def _build_prompt(topic: ViralTopic, settings: Settings) -> str:
+def _build_prompt(
+    topic: ViralTopic,
+    settings: Settings,
+    *,
+    video_format: str = "short",
+    hook_style: str = "timeline-mystery",
+    hook_instruction: str = "",
+    previous_titles: list[str] | None = None,
+) -> str:
     language_guide = {
         "hinglish": (
             "Write `narration_tts` in warm, expressive, HUMAN-sounding conversational Hindi using Devanagari script mixed with common English words "
@@ -79,7 +93,7 @@ def _build_prompt(topic: ViralTopic, settings: Settings) -> str:
             "Write `subtitle_text` in crisp, viral Roman Hinglish (Latin alphabet only, e.g. 'Socho zara... 1979 mein ek basement lab mein bhari metal udne laga!')."
         ),
         "hindi": (
-            "Write BOTH `narration_tts` and `subtitle_text` in crisp, natural Devanagari Hindi suitable for YouTube Shorts."
+            "Write BOTH `narration_tts` and `subtitle_text` in crisp, natural Devanagari Hindi suitable for YouTube."
         ),
         "english": (
             "Write BOTH `narration_tts` and `subtitle_text` in punchy, mysterious conversational English."
@@ -96,32 +110,65 @@ def _build_prompt(topic: ViralTopic, settings: Settings) -> str:
     if topic.transcript_excerpt:
         source_context += f"Viral video transcript excerpt (use ONLY for topic research, NEVER copy verbatim):\n{topic.transcript_excerpt[:1800]}\n"
 
-    return f"""You are an expert viral YouTube Shorts & Instagram Reels storyteller for an Indian mystery/science channel focused on past anti-gravity theories, historical lab incidents, and real scientific skepticism.
+    prev_list = "\n".join(f"- {t}" for t in (previous_titles or [])[-12:]) or "- (No previous videos yet)"
+
+    if video_format == "long":
+        format_rules = f"""FORMAT: HORIZONTAL 16:9 YOUTUBE DOCUMENTARY (~{settings.long_target_duration_sec} seconds, around 330-420 spoken words across EXACTLY 9 chapters/scenes).
+Structure:
+- Scene 1: Scroll-stopping mystery hook (NO generic intro!)
+- Scene 2: Historical era & background
+- Scene 3: Who proposed the theory / started the experiment
+- Scene 4: The dramatic incident or claimed breakthrough
+- Scene 5: Leaked patents, documents, or eyewitness reports
+- Scene 6: Scientific replication attempts & skepticism
+- Scene 7: What modern physics actually says (facts vs myths)
+- Scene 8: Why this theory still goes viral today + connection to future tech
+- Scene 9: Strong debate question + Subscribe CTA for next Sunday's deep-dive!
+Do NOT put #shorts in the title or description."""
+        hashtag_hint = "#antigravity #science #physics #mystery #documentary #hindifacts"
+        title_rule = "Catchy documentary title (max 85 chars, NO #shorts)"
+    else:
+        format_rules = f"""FORMAT: VERTICAL 9:16 YOUTUBE SHORT / INSTAGRAM REEL (~{settings.target_duration_sec} seconds, around 105-130 spoken words across EXACTLY 5 scenes).
+- Scene 1 MUST be a pattern-interrupt hook in the first 2 seconds.
+- Scene 3 MUST add a mid-video curiosity twist to maximize watch-through retention.
+- Scene 5 MUST end with a specific debate question for comments + follow/subscribe CTA."""
+        hashtag_hint = "#shorts #antigravity #science #mystery #facts"
+        title_rule = "Catchy viral title with #shorts (max 85 chars)"
+
+    return f"""You are an expert viral YouTube creator for an Indian science & mystery channel focused strictly on past anti-gravity theories, historical lab incidents, patents, and real scientific skepticism.
 
 Research context:
 {source_context}
 
+Previously posted videos on this channel (MUST BE 100% DIFFERENT in angle, hook, wording, and details — NEVER repeat!):
+{prev_list}
+
+Required opening hook style for THIS video: `{hook_style}`
+{hook_instruction}
+
+{format_rules}
+
 Rules:
-1. Create a 100% ORIGINAL, fast-paced, factually responsible script (distinguish between claims/legends vs proven physics — do NOT present debunked myths as proven science!).
-2. Total length should be ~{settings.target_duration_sec} seconds (around 100-130 spoken words across exactly 5 scenes).
-3. Scene 1 MUST be a scroll-stopping hook in the first 3 seconds. Scene 5 MUST end with a cliffhanger question or follow/comment CTA.
-4. {language_guide}
-5. For each scene provide a specific English `visual_query` (3-5 words for stock photo/video search) and `wiki_query` (1-3 words for Wikipedia/Wikimedia archival photo search).
-6. Return STRICT valid JSON only, matching this schema exactly:
+1. Create a 100% ORIGINAL, high-retention, factually responsible script (clearly separate historical claims/myths from proven physics!).
+2. {language_guide}
+3. For each scene provide a specific English `visual_query` (3-5 words for NASA/Pixabay/stock search) and `wiki_query` (1-3 words for archival photo search).
+4. Include `novelty_note` in 1-2 short Hinglish sentences explaining clearly WHAT IS NEW/DIFFERENT in this video compared to earlier videos on the channel.
+5. Return STRICT valid JSON only, matching this schema exactly:
 {{
   "title": "Short punchy topic title",
   "badge_text": "MAX 22 CHARS UPPERCASE",
-  "youtube_title": "Catchy title with #shorts (max 85 chars)",
-  "youtube_description": "2-3 engaging lines in Hinglish + hashtags #shorts #antigravity #science #mystery #facts",
-  "youtube_tags": ["antigravity", "science facts", "hindi shorts", "mystery", "physics"],
-  "instagram_caption": "Engaging Reels caption in Hinglish + question CTA + hashtags",
+  "novelty_note": "1-2 short Hinglish sentences explaining what makes this video fresh and different from past uploads",
+  "youtube_title": "{title_rule}",
+  "youtube_description": "2-4 engaging lines in Hinglish + hashtags {hashtag_hint}",
+  "youtube_tags": ["antigravity", "science facts", "hindi", "mystery", "physics"],
+  "instagram_caption": "Engaging Reels caption in Hinglish + debate question CTA + hashtags",
   "scenes": [
     {{
       "narration_tts": "...",
       "subtitle_text": "...",
-      "visual_query": "tesla coil lightning dark",
-      "wiki_query": "Tesla coil",
-      "duration_hint_sec": 8
+      "visual_query": "spacecraft propulsion nasa dark",
+      "wiki_query": "Superconductivity",
+      "duration_hint_sec": 9
     }}
   ]
 }}"""
@@ -178,9 +225,16 @@ def _generate_with_groq(prompt: str, settings: Settings) -> dict[str, Any]:
     return _extract_json_block(content)
 
 
-def _dict_to_script(data: dict[str, Any], provider: str) -> VideoScript:
+def _dict_to_script(
+    data: dict[str, Any],
+    provider: str,
+    *,
+    video_format: str = "short",
+    hook_style: str = "",
+) -> VideoScript:
+    max_scenes = 10 if video_format == "long" else 7
     scenes: list[Scene] = []
-    for raw_scene in data.get("scenes", [])[:7]:
+    for raw_scene in data.get("scenes", [])[:max_scenes]:
         narration = str(raw_scene.get("narration_tts", "")).strip()
         subtitle = str(raw_scene.get("subtitle_text", narration)).strip()
         if not narration:
@@ -198,15 +252,19 @@ def _dict_to_script(data: dict[str, Any], provider: str) -> VideoScript:
         raise ValueError("LLM returned empty scenes list")
 
     tags = [str(t).strip() for t in data.get("youtube_tags", []) if str(t).strip()][:12]
+    default_title = "Anti-Gravity Deep Dive" if video_format == "long" else "Anti-Gravity Mystery #shorts"
     return VideoScript(
         title=str(data.get("title", "Anti-Gravity Mystery")).strip(),
         badge_text=str(data.get("badge_text", "PAST THEORY")).strip().upper()[:26],
         scenes=scenes,
-        youtube_title=str(data.get("youtube_title", "Anti-Gravity Mystery #shorts")).strip()[:95],
+        youtube_title=str(data.get("youtube_title", default_title)).strip()[:95],
         youtube_description=str(data.get("youtube_description", "")).strip(),
         youtube_tags=tags,
         instagram_caption=str(data.get("instagram_caption", "")).strip(),
         source_provider=provider,
+        hook_style=hook_style,
+        novelty_note=str(data.get("novelty_note", "")).strip(),
+        video_format=video_format,
     )
 
 
@@ -326,17 +384,35 @@ def _fallback_script(topic: ViralTopic, settings: Settings) -> VideoScript:
             "#antigravity #sciencefacts #mysteryreels #hindireels #physics #didyouknow"
         ),
         source_provider="fallback_curated",
+        hook_style="timeline-mystery",
+        novelty_note=f"Fresh curated angle covering {topic.title} ({topic.year or 'historical archive'}).",
+        video_format="short",
     )
 
 
-def generate_script(topic: ViralTopic, settings: Settings) -> VideoScript:
-    prompt = _build_prompt(topic, settings)
+def generate_script(
+    topic: ViralTopic,
+    settings: Settings,
+    *,
+    video_format: str = "short",
+    hook_style: str = "timeline-mystery",
+    hook_instruction: str = "",
+    previous_titles: list[str] | None = None,
+) -> VideoScript:
+    prompt = _build_prompt(
+        topic,
+        settings,
+        video_format=video_format,
+        hook_style=hook_style,
+        hook_instruction=hook_instruction,
+        previous_titles=previous_titles,
+    )
 
     if settings.gemini_api_key:
         try:
             data, used_model = _generate_with_gemini(prompt, settings)
-            script = _dict_to_script(data, f"gemini:{used_model}")
-            print(f"[script_gen] Generated original script via {script.source_provider}.")
+            script = _dict_to_script(data, f"gemini:{used_model}", video_format=video_format, hook_style=hook_style)
+            print(f"[script_gen] Generated original {video_format} script via {script.source_provider} (hook={hook_style}).")
             return script
         except Exception as exc:
             print(f"[script_gen] Gemini failed, trying next provider: {exc}")
@@ -344,11 +420,16 @@ def generate_script(topic: ViralTopic, settings: Settings) -> VideoScript:
     if settings.groq_api_key:
         try:
             data = _generate_with_groq(prompt, settings)
-            script = _dict_to_script(data, f"groq:{settings.groq_model}")
-            print(f"[script_gen] Generated original script via {script.source_provider}.")
+            script = _dict_to_script(data, f"groq:{settings.groq_model}", video_format=video_format, hook_style=hook_style)
+            print(f"[script_gen] Generated original {video_format} script via {script.source_provider} (hook={hook_style}).")
             return script
         except Exception as exc:
             print(f"[script_gen] Groq failed, falling back to curated template: {exc}")
 
     print("[script_gen] No LLM API key active — using curated offline Hinglish script generator.")
-    return _fallback_script(topic, settings)
+    script = _fallback_script(topic, settings)
+    script.video_format = video_format
+    script.hook_style = hook_style
+    if video_format == "long":
+        script.youtube_title = f"{script.title}: Full Story Explained"
+    return script
