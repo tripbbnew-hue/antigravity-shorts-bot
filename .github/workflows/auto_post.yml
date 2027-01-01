@@ -39,11 +39,11 @@ on:
       platform:
         description: "Upload target platform"
         required: false
-        default: "both"
+        default: "youtube"
         type: choice
         options:
-          - both
           - youtube
+          - both
           - instagram
 
 permissions:
@@ -133,6 +133,9 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_PUBLIC_VIDEO_URL_OVERRIDE: ${{ secrets.IG_PUBLIC_VIDEO_URL_OVERRIDE }}
 
+          # Focus on YouTube only for now (set Repository Variable ENABLE_INSTAGRAM_UPLOAD=true when ready)
+          ENABLE_INSTAGRAM_UPLOAD: ${{ vars.ENABLE_INSTAGRAM_UPLOAD || 'false' }}
+
           # Temporary public HTTPS URL staging via GitHub Releases (auto-deleted after IG publish)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -140,7 +143,7 @@ jobs:
           DELETE_STAGED_RELEASE_AFTER_POST: "true"
         run: |
           MODE="${{ inputs.mode || 'post' }}"
-          PLATFORM="${{ inputs.platform || 'both' }}"
+          PLATFORM="${{ inputs.platform || 'youtube' }}"
           CUSTOM_TOPIC="${{ inputs.topic || '' }}"
           FORMAT="${{ inputs.format || 'short' }}"
           if [ "${{ github.event.schedule }}" = "30 5 * * 0" ]; then
